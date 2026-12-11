@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from app.models.document import Chunk, Document
 from app.services.chunking import chunk_text
 from app.services.extraction.pdf import PDFExtractor
 from app.services.extraction.txt import TXTExtractor
@@ -31,4 +32,18 @@ class IngestionService:
                 f"Document '{file_path.name}' contains no extractable text."
             )
 
-        return chunk_text(extracted_text)
+        document = Document(
+            filename=file_path.name,
+            file_type=extension.lstrip("."),
+        )
+
+        document.chunks = [
+            Chunk(
+                document_id=document.id,
+                index=index,
+                text=text,
+            )
+            for index, text in enumerate(chunk_text(extracted_text))
+        ]
+    
+        return document
