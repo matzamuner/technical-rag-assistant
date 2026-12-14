@@ -11,7 +11,29 @@ from app.services.ingestion_exceptions import (
 )
 
 
-def test_ingests_txt_document(tmp_path):
+class MockTokenizer:
+    def encode(self, text: str, add_special_tokens: bool = True) -> list[str]:
+        tokens = [
+            word[i : i + 4] for word in text.split() for i in range(0, len(word), 4)
+        ]
+
+        if add_special_tokens:
+            tokens = ["[CLS]", *tokens, "[SEP]"]
+
+        return tokens
+
+
+@pytest.fixture
+def tokenizer():
+    return MockTokenizer()
+
+
+@pytest.fixture
+def service(tokenizer):
+    return IngestionService(tokenizer=tokenizer)
+
+
+def test_ingests_txt_document(tmp_path, service):
     file_path = tmp_path / "document.txt"
     file_path.write_text("Python is a programming language.", encoding="utf-8")
 
@@ -20,7 +42,6 @@ def test_ingests_txt_document(tmp_path):
             "Python is a programming language."
         )
 
-        service = IngestionService()
         result = service.ingest(file_path)
 
     mock_extractor.return_value.extract.assert_called_once_with(file_path)
@@ -38,7 +59,7 @@ def test_ingests_txt_document(tmp_path):
     assert chunk.text == "Python is a programming language."
 
 
-def test_ingests_pdf_document(tmp_path):
+def test_ingests_pdf_document(tmp_path, service):
     file_path = tmp_path / "document.pdf"
     file_path.touch()
 
@@ -47,7 +68,6 @@ def test_ingests_pdf_document(tmp_path):
             "FastAPI is a Python web framework."
         )
 
-        service = IngestionService()
         result = service.ingest(file_path)
 
     mock_extractor.return_value.extract.assert_called_once_with(file_path)
@@ -65,15 +85,13 @@ def test_ingests_pdf_document(tmp_path):
     assert chunk.text == "FastAPI is a Python web framework."
 
 
-def test_rejects_unsupported_document_format(tmp_path):
+def test_rejects_unsupported_document_format(tmp_path, service):
     file_path = tmp_path / "document.docx"
 
     with (
         patch("app.services.ingestion.PDFExtractor") as mock_pdf,
         patch("app.services.ingestion.TXTExtractor") as mock_txt,
     ):
-        service = IngestionService()
-
         with pytest.raises(UnsupportedDocumentFormatError):
             service.ingest(file_path)
 
@@ -81,45 +99,39 @@ def test_rejects_unsupported_document_format(tmp_path):
     mock_txt.assert_not_called()
 
 
-def test_rejects_empty_document(tmp_path):
+def test_rejects_empty_document(tmp_path, service):
     file_path = tmp_path / "empty.txt"
 
     with patch("app.services.ingestion.TXTExtractor") as mock_extractor:
         mock_extractor.return_value.extract.return_value = ""
 
-        service = IngestionService()
-
         with pytest.raises(EmptyDocumentError):
             service.ingest(file_path)
 
 
-def test_rejects_whitespace_only_document(tmp_path):
+def test_rejects_whitespace_only_document(tmp_path, service):
     file_path = tmp_path / "whitespace.txt"
 
     with patch("app.services.ingestion.TXTExtractor") as mock_extractor:
         mock_extractor.return_value.extract.return_value = "   \n\t"
 
-        service = IngestionService()
-
         with pytest.raises(EmptyDocumentError):
             service.ingest(file_path)
 
 
-def test_propagates_extraction_errors(tmp_path):
+def test_propagates_extraction_errors(tmp_path, service):
     file_path = tmp_path / "document.txt"
 
     with patch("app.services.ingestion.TXTExtractor") as mock_extractor:
-        mock_extractor.return_value.extract.side_effect = (
-            UnsupportedEncodingError("File is not valid UTF-8.")
+        mock_extractor.return_value.extract.side_effect = UnsupportedEncodingError(
+            "File is not valid UTF-8."
         )
-
-        service = IngestionService()
 
         with pytest.raises(UnsupportedEncodingError):
             service.ingest(file_path)
 
 
-def test_assigns_correct_metadata_to_multiple_chunks(tmp_path):
+def test_assigns_correct_metadata_to_multiple_chunks(tmp_path, service):
     file_path = tmp_path / "document.txt"
     file_path.touch()
 
@@ -139,10 +151,12 @@ def test_assigns_correct_metadata_to_multiple_chunks(tmp_path):
     ):
         mock_extractor.return_value.extract.return_value = extracted_text
 
-        service = IngestionService()
         result = service.ingest(file_path)
 
-    mock_chunk_text.assert_called_once_with(extracted_text)
+    mock_chunk_text.assert_called_once_with(
+        extracted_text,
+        tokenizer=service.tokenizer,
+    )
 
     assert len(result.chunks) == 3
 

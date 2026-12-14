@@ -8,6 +8,7 @@ class Chunk:
     index: int
     text: str
     id: UUID = field(default_factory=uuid4)
+    embedding: list[float] | None = None
 
 
 @dataclass

@@ -1,4 +1,5 @@
 from pathlib import Path
+from transformers import PreTrainedTokenizerBase
 
 from app.models.document import Chunk, Document
 from app.services.chunking import chunk_text
@@ -12,6 +13,9 @@ from app.services.ingestion_exceptions import (
 
 class IngestionService:
     """Coordinate document extraction and chunking."""
+
+    def __init__(self, tokenizer: PreTrainedTokenizerBase):
+        self.tokenizer = tokenizer
 
     def ingest(self, file_path: Path) -> list[str]:
         extension = file_path.suffix.lower()
@@ -43,7 +47,12 @@ class IngestionService:
                 index=index,
                 text=text,
             )
-            for index, text in enumerate(chunk_text(extracted_text))
+            for index, text in enumerate(
+                chunk_text(
+                    extracted_text,
+                    tokenizer=self.tokenizer,
+                )
+            )
         ]
-    
+
         return document

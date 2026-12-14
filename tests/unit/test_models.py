@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from app.models.document import Chunk, Document
 
 
@@ -54,3 +56,26 @@ def test_chunk_initializes_with_unique_id():
     assert chunk_a.document_id == document_id
     assert chunk_a.index == 0
     assert chunk_a.text == "First chunk"
+
+
+def test_chunk_has_no_embedding_by_default():
+    chunk = Chunk(
+        document_id=uuid4(),
+        index=0,
+        text="Example text",
+    )
+
+    assert chunk.embedding is None
+
+
+def test_chunk_can_be_initialized_with_embedding():
+    embedding = [0.1, 0.2, 0.3]
+
+    chunk = Chunk(
+        document_id=uuid4(),
+        index=0,
+        text="Example text",
+        embedding=embedding,
+    )
+
+    assert chunk.embedding == embedding

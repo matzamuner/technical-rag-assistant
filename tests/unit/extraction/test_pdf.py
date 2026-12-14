@@ -37,4 +37,3 @@ def test_raises_file_not_found_error_for_missing_pdf(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         extractor.extract(file_path)
-
